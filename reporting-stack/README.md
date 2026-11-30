@@ -8,7 +8,7 @@ The `docker-compose.reporting-stack.yml` overlay:
 
 1. **Creates a shared network** (`reporting-shared`) that the reporting-stack platform joins to reach the OpenLMIS database
 2. **Attaches the DB** to this network with hostname `olmis-db`
-3. **Runs an init container** (`reporting-stack-init`) that waits for Flyway migrations to complete, then configures the database for Debezium CDC (publication, heartbeat table, replication role)
+3. **Runs an init container** (`reporting-stack-init`) that waits for Flyway migrations to complete, then configures the database for Debezium CDC (publication, heartbeat and signal tables, replication role)
 
 Everything is automated — no manual SQL or network commands needed.
 
@@ -94,19 +94,19 @@ docker exec -i openlmis-ref-distro-db-1 psql -U postgres -d open_lmis \
 
 | File | Purpose |
 |---|---|
-| `init-db.sql` | Idempotent SQL: creates CDC publication, heartbeat table, replication role |
+| `init-db.sql` | Idempotent SQL: creates CDC publication, heartbeat and signal tables, replication role |
 | `wait-and-init.sh` | Entrypoint for the init container: waits for DB + Flyway, then runs SQL |
 | `init-db.sh` | Manual helper script for re-running init on existing databases |
 | `../docker-compose.reporting-stack.yml` | Compose overlay: shared network + init container |
 
 ## What the init configures
 
-- **Publication** `dbz_publication` for tables: `referencedata.facilities`, `referencedata.programs`, `referencedata.geographic_zones`, `referencedata.orderables`, `referencedata.processing_periods`, `referencedata.processing_schedules`, `referencedata.facility_types`, `referencedata.supported_programs`, `referencedata.requisition_group_members`, `referencedata.requisition_group_program_schedules`, `requisition.requisitions`, `requisition.requisition_line_items`, `requisition.status_changes`
+- **Publication** `dbz_publication` for tables: `referencedata.facilities`, `referencedata.programs`, `referencedata.geographic_zones`, `referencedata.orderables`, `referencedata.program_orderables`, `referencedata.processing_periods`, `referencedata.processing_schedules`, `referencedata.facility_types`, `referencedata.supported_programs`, `referencedata.requisition_group_members`, `referencedata.requisition_group_program_schedules`, `requisition.requisitions`, `requisition.requisition_line_items`, `requisition.status_changes`, `requisition.stock_adjustments`, `requisition.stock_adjustment_reasons`, plus the Debezium signal table `public.debezium_signal`
 - **Heartbeat table** `public.reporting_heartbeat` — prevents WAL bloat during idle CDC periods
 - **Replication role** on the `postgres` user
 - **WAL retention limit** `max_slot_wal_keep_size = 2GB` — prevents disk exhaustion if the reporting stack goes down (see below)
 
-To capture additional tables, edit `init-db.sql` and re-run.
+The list must cover `SOURCE_PG_TABLE_ALLOWLIST` of the reporting stack, otherwise `make register-connector` stops at its publication preflight. To capture additional tables, add them to both, re-run `init-db.sql`, then run `make connector-refresh` in the stack — it re-registers the connector and snapshots only the new tables (`make snapshot-tables` alone does not update the running connector).
 
 ## WAL retention safety
 
