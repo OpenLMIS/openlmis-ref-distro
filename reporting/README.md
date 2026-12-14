@@ -53,6 +53,31 @@ of `./config/services/superset`.
 There are no special considerations. 
 Start and build the Docker image included in this project as described in **Deploying to a Server** section.
 
+## Upgrading the reporting database
+
+The tables in [OlmisCreateTableStatements.sql](./db/docker-entrypoint-initdb.d/templates/OlmisCreateTableStatements.sql) are created only when the reporting database starts on an empty volume, from the copy of that file in the `db-config-volume` volume, which is filled only when that volume is created. When a table changes there, an existing reporting database has to be changed by hand. The sink connectors do not alter tables, so when a table no longer matches its source, the connector's task fails.
+
+##### Trade items linked to manufacturers
+
+Reference Data links trade items to manufacturers: `referencedata.trade_items` has a `manufacturerid` column, and its `manufactureroftradeitem` may be empty. Against the old `kafka_trade_items` table the task of the `sink-referencedata` connector fails, and the reference data tables it carries stop syncing. Before or after upgrading Reference Data, run from this directory on the reporting server:
+
+```sh
+docker-compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d open_lmis_reporting <<'EOF'
+ALTER TABLE public.kafka_trade_items ADD COLUMN IF NOT EXISTS manufacturerid uuid;
+ALTER TABLE public.kafka_trade_items ALTER COLUMN manufactureroftradeitem DROP NOT NULL;
+EOF
+```
+
+If the task has already failed, restart it:
+
+```sh
+curl -X POST http://localhost:8083/connectors/sink-referencedata/tasks/0/restart
+```
+
+Within Kafka's log retention (7 days by default) the task resumes from the change it stopped at. After a longer outage, changes are missing and the reporting data has to be copied again. Recreating the stack with its volumes (`docker-compose down -v`, see **Deploying to a Server**) does that, but it also deletes Superset's own database, which is on the same database server: its dashboards, charts and users.
+
+To show the new column in Superset, refresh its configuration (see **Updating configuration volume** above) and restart `superset`.
+
 ## OAuth User for Superset
 
 In order to use user authentication in Superset by an OpenLMIS instance we need to create additional user in OpenLMIS.
