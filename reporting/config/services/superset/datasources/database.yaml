@@ -710,6 +710,7 @@ databases:
   - columns:
     - {column_name: gtin, type: TEXT}
     - {column_name: id, type: UUID}
+    - {column_name: manufacturerid, type: UUID}
     - {column_name: manufactureroftradeitem, filterable: true, groupby: true, type: VARCHAR(255)}
     metrics:
     - {expression: COUNT(*), metric_name: count, metric_type: count, verbose_name: COUNT(*)}

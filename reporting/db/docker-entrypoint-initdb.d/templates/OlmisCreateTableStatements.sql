@@ -629,8 +629,9 @@ ALTER TABLE public.kafka_trade_item_classifications OWNER TO postgres;
 
 CREATE TABLE public.kafka_trade_items (
                                           id uuid NOT NULL,
-                                          manufactureroftradeitem character varying(255) NOT NULL,
-                                          gtin text
+                                          manufactureroftradeitem character varying(255),
+                                          gtin text,
+                                          manufacturerid uuid
 );
 
 
